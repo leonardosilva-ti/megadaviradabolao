@@ -6,7 +6,7 @@
  * chega aos participantes na próxima abertura do app.
  */
 
-const CACHE_NAME = "mega-bolao-v22";
+const CACHE_NAME = "mega-bolao-v23";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

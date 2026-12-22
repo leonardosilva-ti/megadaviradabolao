@@ -71,8 +71,11 @@ const dataCurta = (iso) => {
 
 const prazoEncerrado = () => Date.now() >= new Date(EDICAO.prazoAlteracao).getTime();
 
-/** Os jogos podem ser escolhidos/alterados enquanto o bolão estiver aberto e dentro do prazo. */
-const podeAlterarJogos = () => !statusBolao().fechado && !prazoEncerrado();
+/** Com o pagamento confirmado, os jogos já escolhidos ficam definitivos. */
+const jogosConfirmados = () => isPago(state.user) && (state.dashboard?.myGames.length ?? 0) >= TOTAL_JOGOS;
+
+/** Os jogos podem ser escolhidos/alterados com o bolão aberto, dentro do prazo e antes da confirmação do pagamento. */
+const podeAlterarJogos = () => !statusBolao().fechado && !prazoEncerrado() && !jogosConfirmados();
 
 /** Número do organizador (só dígitos, com 55 do Brasil) ou "" se não configurado. */
 function whatsappOrganizador() {
@@ -306,7 +309,9 @@ export function renderDashboard() {
   const prazo = $("#dash-meus-prazo");
   prazo.hidden = !carregado || d.myGames.length === 0;
   prazo.textContent = editavel
-    ? `✏️ Você pode alterar seus jogos até ${EDICAO.registroJogos}, quando o bolão fecha.`
+    ? `✏️ Você pode alterar seus jogos até o organizador confirmar seu pagamento ou até ${EDICAO.registroJogos}, o que vier primeiro.`
+    : jogosConfirmados()
+      ? "🔒 Pagamento confirmado: seus jogos estão definitivos."
     : "🔒 Prazo de alteração encerrado: seus jogos estão definitivos.";
   render($("#dash-meus-jogos"), d.myGames.length
     ? d.myGames.map((g, i) => gameCard(parseDezenas(g.dezenas), `Jogo ${g.gameNumber || i + 1}`, { size: "sm" }))
@@ -435,6 +440,7 @@ export function setupWizard() {
 }
 
 function avisoPrazo() {
+  if (jogosConfirmados()) return "Seu pagamento já foi confirmado: os jogos não podem mais ser alterados.";
   return statusBolao().fechado
     ? "O bolão está fechado: não é mais possível alterar os jogos."
     : `O prazo para escolher ou alterar os jogos terminou em ${EDICAO.registroJogos}.`;
@@ -461,7 +467,7 @@ export function editarJogos() {
     state.wizard.games[i] = parseDezenas(g.dezenas).map(Number).sort((a, b) => a - b);
   });
   $("#wizard-greeting").textContent =
-    `Toque nas dezenas para trocar os números. Você pode alterar até ${EDICAO.registroJogos}.`;
+    `Toque nas dezenas para trocar os números. Você pode alterar até a confirmação do pagamento ou até ${EDICAO.registroJogos}.`;
   showView("view-wizard");
   renderWizard();
 }
@@ -585,6 +591,12 @@ export async function enviarJogos(button) {
   const { editando } = state.wizard;
   const res = await withLoading(button, () =>
     api("saveGames", { token: state.user.token, games: state.wizard.games }));
+  if (res.jogosBloqueados) { // o pagamento foi confirmado enquanto a pessoa editava
+    toast(res.message, "error");
+    resetWizard();
+    await refreshDashboard();
+    return irParaPainel();
+  }
   if (!res.success) return toast(res.message, "error");
 
   resetWizard();

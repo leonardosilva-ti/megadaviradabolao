@@ -32,6 +32,11 @@ export function setAdminToken(token) {
   token ? session.set(ADMIN_KEY, token) : session.remove(ADMIN_KEY);
 }
 
+/** Identificação deste aparelho no login do painel (erros de senha de outras pessoas não o bloqueiam). */
+const APARELHO_KEY = "megadavirada_admin_aparelho";
+export const aparelhoAdmin = () => local.get(APARELHO_KEY) ?? undefined;
+export const setAparelhoAdmin = (valor) => local.set(APARELHO_KEY, valor);
+
 export function resetWizard() {
   state.wizard = novoWizard();
 }

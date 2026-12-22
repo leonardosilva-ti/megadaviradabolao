@@ -157,6 +157,9 @@ const actions = {
       const j = formatados.indexOf(formatados[i], i + 1);
       if (j !== -1) return { success: false, error: `O Jogo ${i + 1} e o Jogo ${j + 1} são idênticos.` };
     }
+    if (isPago(db.get("participantes").find((p) => p.id === participantId)) && jogosDe(participantId).length >= 5) {
+      return { success: false, jogosBloqueados: true, error: "Seu pagamento já foi confirmado: os jogos não podem mais ser alterados." };
+    }
     const outros = db.get("jogos").filter((j) => j.participantId !== participantId);
     db.set("jogos", [...outros, ...formatados.map((dezenas, i) => ({ id: uid("j"), participantId, gameNumber: i + 1, dezenas }))]);
     return { success: true, message: "Seus 5 jogos foram salvos com sucesso!", games: formatados, dashboard: actions.getDashboardData({ participantId }) };
@@ -347,7 +350,7 @@ const actions = {
 
   getConfig() {
     const c = db.get("config");
-    return { success: true, pixKey: c.pixKey, pixTipo: c.pixTipo, pixNome: c.pixNome, pixBanco: c.pixBanco ?? "", valorTotal: c.valorTotal, whatsapp: c.whatsapp ?? "" };
+    return { success: true, whatsapp: c.whatsapp ?? "" };
   },
 
   adminSavePixConfig(data) {

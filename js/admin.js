@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { COTA, DEZENAS_POR_JOGO, EDICAO, JOGOS_POR_PARTICIPANTE, TAMANHOS_JOGO_OFICIAL } from "./config.js";
-import { state, setAdminToken, clearSession } from "./state.js";
+import { state, setAdminToken, clearSession, aparelhoAdmin, setAparelhoAdmin } from "./state.js";
 import { $, $$, showView, toast, notify, withLoading, confirmDialog, openDialog, gameCard, balls, empty, buildPicker, updatePicker } from "./ui.js";
 import { html, render, onlyDigits, pad2, semDDI, formatPhone, formatBRL, toNumber, parseDezenas, completarAleatorio, downloadFile } from "./utils.js";
 import { gerarListaCompleta } from "./pdf.js";
@@ -18,11 +18,12 @@ export async function adminLogin(form) {
   if (!password) return toast("Informe a senha do organizador.", "error");
 
   const button = form.querySelector('[type="submit"]');
-  const res = await withLoading(button, () => api("adminLogin", { password }));
+  const res = await withLoading(button, () => api("adminLogin", { password, aparelho: aparelhoAdmin() }));
   if (!res.success) return toast(res.message, "error");
 
   if (!res.token) return toast("Atualize o code.gs no Apps Script (nova versão) para usar o painel.", "error");
   setAdminToken(res.token); // guarda só o passe, nunca a senha
+  if (res.aparelho) setAparelhoAdmin(res.aparelho);
   form.reset();
   await withLoading(button, () => carregarAdmin());
 }

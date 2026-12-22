@@ -1,5 +1,5 @@
 /**
- * Geração de PDF no navegador com jsPDF (carregado via CDN em <script> no HTML).
+ * Geração de PDF no navegador com jsPDF (cópia em js/vendor, carregada sob demanda).
  * Obs.: as fontes padrão do jsPDF não têm emoji, então os textos aqui são só texto.
  */
 import { EDICAO } from "./config.js";
@@ -11,7 +11,7 @@ const OURO = [161, 98, 7];
 const CINZA = [90, 100, 90];
 
 // A biblioteca (≈360 KB) só é baixada quando alguém gera um PDF, não em toda abertura do site.
-const JSPDF_URL = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+const JSPDF_URL = new URL("./vendor/jspdf-2.5.1.umd.min.js", import.meta.url).href;
 const JSPDF_SRI = "sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==";
 let carregando = null;
 
@@ -22,8 +22,6 @@ export function carregarJsPDF() {
     const script = document.createElement("script");
     script.src = JSPDF_URL;
     script.integrity = JSPDF_SRI;
-    script.crossOrigin = "anonymous";
-    script.referrerPolicy = "no-referrer";
     script.onload = () => (window.jspdf?.jsPDF ? resolve(window.jspdf.jsPDF) : reject(new Error("Biblioteca de PDF inválida.")));
     script.onerror = () => {
       carregando = null; // permite tentar de novo
