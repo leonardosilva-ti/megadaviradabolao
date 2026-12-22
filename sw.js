@@ -6,7 +6,7 @@
  * chega aos participantes na próxima abertura do app.
  */
 
-const CACHE_NAME = "mega-bolao-v21";
+const CACHE_NAME = "mega-bolao-v22";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
@@ -42,7 +42,8 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    // Só os caches antigos deste app: outros sites no mesmo endereço (github.io) têm os deles
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => /^mega-bolao-v\d+$/.test(k) && k !== CACHE_NAME).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
@@ -64,6 +65,6 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request, { ignoreSearch: true }).then((cached) => cached || Response.error()))
+      .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(request, { ignoreSearch: true })).then((cached) => cached || Response.error()))
   );
 });

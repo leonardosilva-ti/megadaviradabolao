@@ -53,7 +53,7 @@ export async function api(action, payload = {}) {
     const message = error.name === "AbortError"
       ? "O servidor demorou demais para responder. Tente novamente."
       : "Não foi possível falar com o servidor. Verifique sua conexão e tente novamente.";
-    return { success: false, message };
+    return { success: false, semResposta: true, message }; // o servidor pode ter executado mesmo assim
   } finally {
     track(-1);
   }

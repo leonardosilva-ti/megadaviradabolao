@@ -1,8 +1,8 @@
 import { api } from "./api.js";
-import { COTA, DEZENAS_POR_JOGO, JOGOS_POR_PARTICIPANTE, TAMANHOS_JOGO_OFICIAL } from "./config.js";
+import { COTA, DEZENAS_POR_JOGO, EDICAO, JOGOS_POR_PARTICIPANTE, TAMANHOS_JOGO_OFICIAL } from "./config.js";
 import { state, setAdminToken, clearSession } from "./state.js";
 import { $, $$, showView, toast, notify, withLoading, confirmDialog, openDialog, gameCard, balls, empty, buildPicker, updatePicker } from "./ui.js";
-import { html, render, onlyDigits, pad2, formatPhone, formatBRL, toNumber, parseDezenas, completarAleatorio, downloadFile } from "./utils.js";
+import { html, render, onlyDigits, pad2, semDDI, formatPhone, formatBRL, toNumber, parseDezenas, completarAleatorio, downloadFile } from "./utils.js";
 import { gerarListaCompleta } from "./pdf.js";
 import { conferirJogos, descreverFaixas, lerSorteadas } from "./conferencia.js";
 
@@ -27,10 +27,10 @@ export async function adminLogin(form) {
   await withLoading(button, () => carregarAdmin());
 }
 
-/** Carrega o painel. Retorna true se deu certo. */
-export async function carregarAdmin(button) {
+/** Busca os dados atuais no servidor e redesenha o painel. Retorna true se deu certo. */
+async function atualizarDados() {
   if (!sessao()) return false;
-  const res = await withLoading(button, () => api("adminGetData", { token: sessao() }));
+  const res = await api("adminGetData", { token: sessao() });
   if (!res.success) {
     if (!res.sessaoExpirada) toast(res.message, "error"); // passe vencido: o aviso vem do evento "sessao-expirada"
     return false;
@@ -42,6 +42,12 @@ export async function carregarAdmin(button) {
     config: res.config ?? {},
   };
   renderTudo();
+  return true;
+}
+
+/** Carrega o painel e mostra a tela. Retorna true se deu certo. */
+export async function carregarAdmin(button) {
+  if (!(await withLoading(button, atualizarDados))) return false;
   showView("view-admin");
   if (button) toast("Dados atualizados!", "success");
   return true;
@@ -70,13 +76,18 @@ function statusBolao() {
   return { fechado: c.StatusBolao === "Fechado", registrado: c.RegistroLoteria === true || c.RegistroLoteria === "true" };
 }
 
+const prazoEncerrado = () => Date.now() >= new Date(EDICAO.prazoAlteracao).getTime();
+
 function renderStatus() {
   const { fechado, registrado } = statusBolao();
   render($("#adm-status"), html`
     <span class="badge ${fechado ? "badge--danger" : "badge--brand"}">${fechado ? "🔒 Fechado" : "🟢 Aberto"}</span>
     <span class="badge ${registrado ? "badge--brand" : "badge--warn"}">${registrado ? "✅ Registrado na loteria" : "⏳ Aguardando registro"}</span>`);
   $("[data-action='close-bolao']").hidden = fechado;
-  $("[data-action='open-bolao']").hidden = !fechado;
+  // Depois do prazo o bolão não reabre; o botão só serve para desfazer o registro na loteria
+  const reabrir = $("[data-action='open-bolao']");
+  reabrir.hidden = !fechado || (prazoEncerrado() && !registrado);
+  reabrir.textContent = prazoEncerrado() ? "↩ Desfazer registro na loteria" : "🔓 Reabrir bolão";
   $("[data-action='confirm-lottery']").hidden = registrado;
 }
 
@@ -96,9 +107,13 @@ export const fecharBolao = (el) => alterarStatus(el, "adminCloseBolao",
   "Novos cadastros e avisos de pagamento serão bloqueados. Quem não pagou deixa de participar. O status de registro na loteria não muda.",
   { title: "Fechar o bolão?", okText: "Fechar bolão" });
 
-export const reabrirBolao = (el) => alterarStatus(el, "adminOpenBolao",
-  "Novos cadastros e avisos de pagamento serão liberados novamente.",
-  { title: "Reabrir o bolão?", okText: "Reabrir" });
+export const reabrirBolao = (el) => (prazoEncerrado()
+  ? alterarStatus(el, "adminOpenBolao",
+    "Os participantes deixam de ver o aviso de jogos registrados. O bolão continua fechado, porque o prazo terminou.",
+    { title: "Desfazer o registro na loteria?", okText: "Desfazer registro" })
+  : alterarStatus(el, "adminOpenBolao",
+    `Novos cadastros, alterações de jogos e avisos de pagamento serão liberados novamente.${statusBolao().registrado ? " A confirmação de registro na loteria será desfeita." : ""}`,
+    { title: "Reabrir o bolão?", okText: "Reabrir" }));
 
 export const confirmarLoteria = (el) => alterarStatus(el, "adminConfirmLottery",
   "Isso marca os jogos como registrados na loteria, fecha o bolão e avisa todos os participantes no painel.",
@@ -121,7 +136,10 @@ function renderMetricas() {
   $("#m-pendentes").textContent = participants.length - pagos;
   // Soma o que entrou de fato, inclusive pagamentos parciais
   $("#m-arrecadado").textContent = formatBRL(participants.reduce((t, p) => t + resumoPagamento(p).pago, 0));
-  $("#m-fundo").textContent = formatBRL(pagos * v.fundo);
+  // O que sobra do valor pago por cada um depois dos 5 jogos (a cota pode ter mudado no meio do caminho)
+  const custoJogos = JOGOS_POR_PARTICIPANTE * COTA.precoAposta;
+  $("#m-fundo").textContent = formatBRL(participants.filter(isPago)
+    .reduce((t, p) => t + Math.max(0, resumoPagamento(p).pago - custoJogos), 0));
   $("#m-jogos").textContent = participants.filter(isPago).reduce((t, p) => t + (p.gamesCount || 0), 0) + bolaoGames.length;
   $("#m-fundo-label").textContent = `Fundo (${formatBRL(v.fundo)}/cota)`;
   $("#adm-qtd").textContent = `${participants.length} cadastrado(s)`;
@@ -303,13 +321,13 @@ const money = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
 /**
  * Quanto o participante já pagou e quanto falta. Mesmo cálculo do code.gs:
- * quem está "Pago" sem lançamentos (baixa antiga) conta como cota inteira.
+ * quem está "Pago" sem lançamentos (baixa antiga) conta como cota inteira; com lançamentos, vale o que entrou.
  */
 function resumoPagamento(p) {
   const cota = valores().total;
   const soma = money((p.pagamentos ?? []).reduce((t, x) => t + (Number(x.valor) || 0), 0));
   const pago = isPago(p);
-  const valorPago = pago && soma < cota ? cota : soma;
+  const valorPago = pago && !(p.pagamentos ?? []).length ? cota : soma;
   return { cota, pago: valorPago, falta: pago ? 0 : money(Math.max(0, cota - soma)), parcial: !pago && soma > 0 };
 }
 
@@ -400,6 +418,12 @@ function aplicarRespostaPagamento(p, res) {
   renderTabela();
 }
 
+/**
+ * Último lançamento que ficou sem resposta do servidor. Repetir o mesmo pedido leva o mesmo
+ * identificador, e o code.gs não lança o valor duas vezes.
+ */
+let semResposta = null;
+
 export async function lancarPagamento(form) {
   const p = dados().participants.find((x) => x.id === pagamentosDe);
   if (!p) return;
@@ -408,9 +432,16 @@ export async function lancarPagamento(form) {
   if (!(valor > 0)) return toast("Informe um valor válido, por exemplo 20,00.", "error");
   if (valor > falta) return toast(`O valor é maior que o pendente (${formatBRL(falta)}).`, "error");
 
+  const observacao = form.elements.observacao.value.trim();
+  const chave = JSON.stringify([p.id, valor, observacao]);
+  const requestId = semResposta?.chave === chave ? semResposta.requestId : crypto.randomUUID();
   const res = await withLoading(form.querySelector('[type="submit"]'), () => api("adminAddPayment", {
-    token: sessao(), participantId: p.id, valor, observacao: form.elements.observacao.value.trim(),
+    token: sessao(), participantId: p.id, valor, observacao, requestId,
   }));
+  semResposta = res.semResposta ? { chave, requestId } : null;
+  if (res.semResposta) {
+    return toast("O servidor não respondeu, mas o valor pode ter sido lançado. Tente de novo sem mudar os campos: ele não será lançado em dobro.", "error");
+  }
   if (!res.success) {
     const antigo = /não reconhecida/i.test(res.message ?? "");
     return toast(antigo ? "Atualize o code.gs no Apps Script (nova versão) para lançar valores parciais." : res.message, "error");
@@ -557,11 +588,23 @@ export async function excluirJogoOficial(button) {
 // ---------- Exportação (TXT para registrar na loteria / PDF) ----------
 
 /**
+ * Busca os dados atuais antes de exportar (alguém pode ter trocado os jogos depois que o painel
+ * foi aberto) e avisa se a lista ainda pode mudar ou está incompleta. Retorna false para desistir.
+ */
+async function prepararExportacao(button) {
+  if (!(await withLoading(button, atualizarDados))) return false;
+  const avisos = [];
+  if (!statusBolao().fechado) avisos.push("O bolão ainda está aberto: os jogos podem mudar depois desta exportação.");
+  const incompletos = dados().participants.filter((p) => isPago(p) && (p.gamesCount || 0) !== JOGOS_POR_PARTICIPANTE);
+  if (incompletos.length) avisos.push(`${incompletos.length} participante(s) pago(s) sem os ${JOGOS_POR_PARTICIPANTE} jogos: ${listarNomes(incompletos)}.`);
+  return !avisos.length || confirmDialog(avisos.join(" "), { title: "Exportar mesmo assim?", okText: "Exportar" });
+}
+
+/**
  * Junta os jogos dos participantes (do backend) com os jogos oficiais do bolão.
  * Por padrão só entram participantes com pagamento confirmado.
  */
 function coletarJogos() {
-  // Usa os dados já carregados no painel (antes era uma requisição a mais ao Apps Script)
   const incluirPendentes = $("#exp-pendentes").checked;
   const participantes = dados().participants
     .filter((p) => incluirPendentes || isPago(p))
@@ -582,7 +625,8 @@ function coletarJogos() {
   return jogos;
 }
 
-export async function exportarTxt() {
+export async function exportarTxt(button) {
+  if (!(await prepararExportacao(button))) return;
   const jogos = coletarJogos();
   if (!jogos) return;
   downloadFile("jogos_loteria.txt", jogos.map((g) => parseDezenas(g.dezenas).join(",")).join("\n"));
@@ -590,6 +634,7 @@ export async function exportarTxt() {
 }
 
 export async function exportarPdf(button) {
+  if (!(await prepararExportacao(button))) return;
   const jogos = coletarJogos();
   if (!jogos) return;
   try {
@@ -655,7 +700,7 @@ function renderConfig() {
   form.elements.pixTipo.value = c.pixTipo || "E-mail";
   form.elements.pixNome.value = c.pixNome || "";
   form.elements.pixBanco.value = c.pixBanco || "";
-  form.elements.whatsapp.value = formatPhone(c.whatsapp || "");
+  form.elements.whatsapp.value = formatPhone(semDDI(c.whatsapp));
   form.elements.notificationEmail.value = c.notificationEmail || "";
   form.elements.valorTotal.value = formatBRL(valores().total).replace(/^R\$\s*/, "");
   atualizarDivisaoCota();
@@ -676,27 +721,27 @@ export async function salvarPix(form) {
     pixTipo: form.elements.pixTipo.value,
     pixNome: form.elements.pixNome.value.trim(),
     pixBanco: form.elements.pixBanco.value.trim(),
-    whatsapp: onlyDigits(form.elements.whatsapp.value),
+    whatsapp: semDDI(form.elements.whatsapp.value),
     notificationEmail: form.elements.notificationEmail.value.trim(),
     valorTotal: lerValor(form.elements.valorTotal.value),
   };
   const minimo = JOGOS_POR_PARTICIPANTE * COTA.precoAposta;
   if (!payload.pixKey) return toast("Informe a chave PIX.", "error");
-  if (payload.whatsapp && (payload.whatsapp.length < 10 || payload.whatsapp.length > 13)) return toast("WhatsApp inválido. Informe o número com DDD.", "error");
+  if (payload.whatsapp && (payload.whatsapp.length < 10 || payload.whatsapp.length > 11)) return toast("WhatsApp inválido. Informe o número com DDD.", "error");
   if (!(payload.valorTotal >= minimo)) return toast(`O valor da cota deve ser de pelo menos ${formatBRL(minimo)}.`, "error");
   if (payload.notificationEmail && !form.elements.notificationEmail.checkValidity()) return toast("E-mail de notificação inválido.", "error");
 
   const cotaAntes = valores().total;
   if (payload.valorTotal !== cotaAntes && !(await confirmDialog(
-    `Alterar a cota de ${formatBRL(cotaAntes)} para ${formatBRL(payload.valorTotal)}? Quem ainda não pagou passa a ver o novo valor; quem já está como "Pago" continua pago.`,
+    `Alterar a cota de ${formatBRL(cotaAntes)} para ${formatBRL(payload.valorTotal)}? Quem ainda não pagou passa a ver o novo valor, e quem já pagou o suficiente vira "Pago"; quem já está como "Pago" continua pago.`,
     { title: "Alterar valor da cota", okText: "Alterar cota" }))) return;
 
   const res = await withLoading(form.querySelector('[type="submit"]'), () => api("adminSavePixConfig", { token: sessao(), ...payload }));
   notify(res, "Configurações salvas!");
   if (!res.success) return;
   Object.assign(dados().config, payload, res.config ?? {});
-  renderMetricas(); // o valor da cota muda arrecadado/fundo e o "falta" dos parciais
-  renderTabela();
+  // O valor da cota muda arrecadado/fundo, o "falta" dos parciais e pode quitar quem já pagou o suficiente
+  if (payload.valorTotal !== cotaAntes) await atualizarDados();
 }
 
 // ---------- Abas ----------

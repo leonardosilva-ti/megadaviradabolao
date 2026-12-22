@@ -26,7 +26,8 @@ Site para organizar o bolão da Mega da Virada entre familiares e amigos.
 - Participantes: busca por nome/telefone, filtro por status, **dar baixa** / desfazer, ver os jogos de cada um e **excluir** o participante (remove também os jogos dele).
 - **Jogos oficiais** de 6, 7, 8 ou 9 dezenas, com surpresinha.
 - **Exportação TXT/PDF** de todos os jogos (oficiais + participantes **pagos**; opcionalmente os pendentes). O TXT tem um jogo por linha (`02,07,15,23,28,50`).
-- Fechar/reabrir o bolão e confirmar o registro na loteria (avisa todos no painel).
+- O bolão fecha sozinho no prazo de alteração dos jogos (`PRAZO_ALTERACAO_JOGOS`). A exportação busca os dados atuais e avisa se o bolão ainda está aberto.
+- Fechar/reabrir o bolão (reabrir desfaz a confirmação de registro) e confirmar o registro na loteria (avisa todos no painel).
 - **Conferência do resultado**: digite as 6 dezenas sorteadas e veja os jogos (oficiais + participantes pagos) com 4 ou mais acertos. Nos jogos de 7 a 9 dezenas mostra quantas senas, quinas e quadras o jogo vale.
 - Configuração da chave PIX (tipo, titular e instituição), do **valor da cota**, do **WhatsApp do organizador** (botão “Tirar dúvidas” no login, cadastro, pagamento e painel do participante) e do e-mail de notificações.
 

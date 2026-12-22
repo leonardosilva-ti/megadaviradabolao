@@ -264,7 +264,10 @@ export function renderDashboard() {
       <p>Por causa da instabilidade do sistema das loterias em 30 e 31/12, os jogos serão registrados em <strong>${EDICAO.registroJogos}</strong>.</p></div></div>`);
   }
 
-  if (carregado && !pago && fechado) {
+  if (carregado && !pago && fechado && informado && !registrado) {
+    avisos.push(html`<div class="notice notice--warn"><span class="notice__icon" aria-hidden="true">⏳</span>
+      <p><strong>Pagamento informado, aguardando conferência.</strong> Você avisou que pagou ${formatBRL(av.informado)}${av.data ? ` (${dataCurta(av.data)})` : ""}. Você só participa se o organizador confirmar o pagamento.</p></div>`);
+  } else if (carregado && !pago && fechado) {
     avisos.push(html`<div class="notice notice--danger"><span class="notice__icon" aria-hidden="true">⛔</span>
       <p><strong>Você não está participando</strong>: o pagamento da cota não foi ${sit.parcial ? `completado (faltaram ${formatBRL(sit.falta)})` : "confirmado"} antes do fechamento do bolão.${sit.pago > 0 ? ` Conforme as regras, o valor já pago (${formatBRL(sit.pago)}) não será devolvido.` : ""}</p></div>`);
   } else if (carregado && !pago) {

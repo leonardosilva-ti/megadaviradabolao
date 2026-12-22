@@ -4,7 +4,7 @@
  * gravando tudo no localStorage do navegador.
  */
 import { COTA, DEMO, EDICAO } from "./config.js";
-import { local, onlyDigits, pad2 } from "./utils.js";
+import { local, onlyDigits, pad2, semDDI } from "./utils.js";
 
 const KEYS = {
   participantes: "megadavirada_participantes",
@@ -72,7 +72,7 @@ const somaDe = (id) => money(pagamentosDe(id).reduce((t, x) => t + x.valor, 0));
 function resumo(p) {
   const soma = somaDe(p.id);
   const pago = isPago(p);
-  return { valorPago: pago && soma < cota() ? cota() : soma, valorPendente: pago ? 0 : money(Math.max(0, cota() - soma)) };
+  return { valorPago: pago && !pagamentosDe(p.id).length ? cota() : soma, valorPendente: pago ? 0 : money(Math.max(0, cota() - soma)) };
 }
 
 /** "Pago" registra o que falta como Quitação; "Pendente" remove as quitações (desfaz a baixa). */
@@ -97,7 +97,9 @@ function lerPasse(token, tipo) {
 const autorizado = (data) => Boolean(lerPasse(data.token, "adm"));
 const negado = { success: false, sessaoExpirada: true, error: "A sessão do painel expirou. Entre novamente." };
 const ACOES_PARTICIPANTE = ["saveGames", "confirmPayment", "getDashboardData"];
-const fechado = () => db.get("config").StatusBolao === "Fechado";
+const prazoEncerrado = () => Date.now() >= new Date(EDICAO.prazoAlteracao).getTime();
+const fechado = () => prazoEncerrado() || db.get("config").StatusBolao === "Fechado";
+const configAtual = () => ({ ...db.get("config"), StatusBolao: fechado() ? "Fechado" : "Aberto" });
 
 function jogosDe(participantId) {
   return db.get("jogos")
@@ -199,7 +201,7 @@ const actions = {
   getDashboardData({ participantId }) {
     const p = db.get("participantes").find((x) => x.id === participantId);
     if (!p) return { success: false, error: "Participante não encontrado." };
-    const { notificationEmail, ...config } = db.get("config");
+    const { notificationEmail, ...config } = configAtual();
     return {
       success: true,
       user: {
@@ -233,7 +235,7 @@ const actions = {
       const games = jogos.filter((j) => j.participantId === p.id).map((j) => ({ jogoNumero: j.gameNumber, dezenas: j.dezenas }));
       return { ...p, gamesCount: games.length, games, ...resumo(p), pagamentos: pagamentosDe(p.id) };
     });
-    return { success: true, participants, bolaoGames: db.get("bolao"), config: db.get("config") };
+    return { success: true, participants, bolaoGames: db.get("bolao"), config: configAtual() };
   },
 
   adminUpdatePayment(data) {
@@ -282,9 +284,12 @@ const actions = {
     const p = lista.find((x) => x.id === data.participantId);
     if (!p) return { success: false, error: "Participante não encontrado." };
     const r = resumo(p);
+    if (data.requestId && pagamentosDe(p.id).some((x) => x.id === data.requestId)) {
+      return { success: true, message: "Este pagamento já estava lançado.", paymentStatus: p.paymentStatus, ...r, pagamentos: pagamentosDe(p.id), avisoPagamento: null };
+    }
     if (r.valorPendente <= 0) return { success: false, error: "A cota deste participante já está paga." };
     if (valor > r.valorPendente) return { success: false, error: `O valor é maior que o pendente (R$ ${r.valorPendente.toFixed(2).replace(".", ",")}).` };
-    db.set("pagamentos", [...db.get("pagamentos"), { id: uid("pg"), participantId: p.id, valor, data: now(), tipo: "Parcial", obs: String(data.observacao ?? "").trim().slice(0, 200) }]);
+    db.set("pagamentos", [...db.get("pagamentos"), { id: data.requestId || uid("pg"), participantId: p.id, valor, data: now(), tipo: "Parcial", obs: String(data.observacao ?? "").trim().slice(0, 200) }]);
     const quitou = somaDe(p.id) >= cota();
     if (quitou) p.paymentStatus = "Pago";
     p.avisoPagamento = null; // o organizador conferiu o aviso
@@ -359,16 +364,27 @@ const actions = {
       pixTipo: String(data.pixTipo ?? "").trim() || cfg.pixTipo,
       pixNome: String(data.pixNome ?? "").trim() || cfg.pixNome,
       pixBanco: String(data.pixBanco ?? "").trim().slice(0, 80),
-      ...(data.whatsapp !== undefined ? { whatsapp: onlyDigits(data.whatsapp) } : {}),
+      ...(data.whatsapp !== undefined ? { whatsapp: semDDI(data.whatsapp) } : {}),
       notificationEmail: String(data.notificationEmail ?? "").trim(),
       ...(temValor ? { valorTotal: money(data.valorTotal).toFixed(2) } : {}),
     });
     db.set("config", cfg);
+    if (temValor) { // cota reduzida: quem já pagou o suficiente vira "Pago"
+      const lista = db.get("participantes");
+      lista.filter((p) => !isPago(p) && somaDe(p.id) >= cota()).forEach((p) => aplicarStatus(p, "Pago"));
+      db.set("participantes", lista);
+    }
     return { success: true, message: "Configurações salvas com sucesso!", config: cfg };
   },
 
   adminCloseBolao(data) { return setStatus(data, { StatusBolao: "Fechado" }, "Bolão fechado com sucesso. Novos cadastros e confirmações de pagamento estão bloqueados."); },
-  adminOpenBolao(data) { return setStatus(data, { StatusBolao: "Aberto" }, "Bolão reaberto! Cadastros e confirmações de pagamento liberados."); },
+  adminOpenBolao(data) {
+    if (prazoEncerrado()) {
+      if (autorizado(data) && String(db.get("config").RegistroLoteria) !== "true") return { success: false, error: "O prazo do bolão já terminou. Para reabrir, altere prazoAlteracao em js/config.js." };
+      return setStatus(data, { StatusBolao: "Fechado", RegistroLoteria: "false" }, "Registro na loteria desfeito. O bolão continua fechado porque o prazo terminou.");
+    }
+    return setStatus(data, { StatusBolao: "Aberto", RegistroLoteria: "false" }, "Bolão reaberto! Cadastros e confirmações de pagamento liberados.");
+  },
   adminConfirmLottery(data) { return setStatus(data, { StatusBolao: "Fechado", RegistroLoteria: "true" }, "Registro na loteria confirmado! Bolão fechado. Todos verão a notificação."); },
 
   adminExportAllJSON(data) {

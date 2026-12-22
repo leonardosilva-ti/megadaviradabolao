@@ -44,6 +44,12 @@ export function formatPhone(value) {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
+/** Número só com DDD ("5511987654321" → "11987654321"): tira o 55 do Brasil, se houver. */
+export function semDDI(value) {
+  const d = onlyDigits(value);
+  return d.length >= 12 && d.startsWith("55") ? d.slice(2) : d;
+}
+
 export function formatDateMask(value) {
   const d = onlyDigits(value).slice(0, 8);
   if (d.length > 4) return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
