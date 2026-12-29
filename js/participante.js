@@ -264,7 +264,7 @@ export function renderDashboard() {
   } else if (fechado) {
     avisos.push(html`<div class="notice notice--warn"><span class="notice__icon" aria-hidden="true">⏳</span><div>
       <p><strong>Bolão fechado — aguardando o registro na loteria.</strong></p>
-      <p>Por causa da instabilidade do sistema das loterias em 30 e 31/12, os jogos serão registrados em <strong>${EDICAO.registroJogos}</strong>.</p></div></div>`);
+      <p>Os jogos são feitos na loteria logo após o fechamento do bolão, em <strong>${EDICAO.registroJogos}</strong>.</p></div></div>`);
   }
 
   if (carregado && !pago && fechado && informado && !registrado) {
@@ -286,9 +286,9 @@ export function renderDashboard() {
           ? html`<p>📨 Você avisou que pagou <strong>${formatBRL(av.informado)}</strong>${av.data ? ` em ${dataCurta(av.data)}` : ""} — aguardando a conferência do organizador.
               Ainda falta pagar <strong>${formatBRL(av.restante)}</strong> até ${EDICAO.prazoPagamento}.</p>`
           : sit.parcial
-            ? html`<p>Pague o restante até <strong>${EDICAO.prazoPagamento}</strong> — em ${EDICAO.registroJogos} os jogos são registrados e o bolão é fechado.</p>`
+            ? html`<p>Pague o restante até <strong>${EDICAO.prazoPagamento}</strong> — o bolão fecha em ${EDICAO.registroJogos} e os jogos são feitos na loteria logo em seguida.</p>`
             : html`<p>Seu pagamento de <strong>${formatBRL(valores().total)}</strong> ainda não foi feito ou confirmado.
-              Pague até <strong>${EDICAO.prazoPagamento}</strong> — em ${EDICAO.registroJogos} os jogos são registrados e o bolão é fechado.
+              Pague até <strong>${EDICAO.prazoPagamento}</strong> — o bolão fecha em ${EDICAO.registroJogos} e os jogos são feitos na loteria logo em seguida.
               Pode pagar tudo de uma vez ou em partes.</p>`}
       ${pagouSoUmaParte(u, sit, av) ? html`
         <p class="aviso-integral" role="note"><span aria-hidden="true">⚠️</span> <span><strong>Atenção:</strong> ${textoAvisoIntegral(sit)}</span></p>` : ""}
