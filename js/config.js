@@ -10,8 +10,8 @@ export const EDICAO = {
   dataSorteio: "31/12/2026",
   horaSorteio: "20h",
   // Os jogos são registrados antes por causa da instabilidade do sistema das loterias em 30 e 31/12.
-  prazoPagamento: "29/12 às 23:59",
-  registroJogos: "29/12 às 23:59",
+  prazoPagamento: "30/12 às 23:59",
+  registroJogos: "30/12 às 23:59",
   // Até quando o participante pode alterar os jogos (mesmo momento de `registroJogos`, horário de Brasília).
   // Mantenha igual a PRAZO_ALTERACAO_JOGOS no code.gs.
   prazoAlteracao: "2026-12-29T23:59:00-03:00",
