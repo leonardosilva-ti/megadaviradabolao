@@ -14,7 +14,7 @@ export const EDICAO = {
   registroJogos: "30/12 às 23:59",
   // Até quando o participante pode alterar os jogos (mesmo momento de `registroJogos`, horário de Brasília).
   // Mantenha igual a PRAZO_ALTERACAO_JOGOS no code.gs.
-  prazoAlteracao: "2026-12-29T23:59:00-03:00",
+  prazoAlteracao: "2026-12-30T23:59:00-03:00",
   premioEstimado: "mais de R$ 1 bilhão",
 };
 
